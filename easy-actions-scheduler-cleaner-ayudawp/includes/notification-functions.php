@@ -646,7 +646,7 @@ function easc_build_report_email_html( $counts, $logs, $sizes, $last_run ) {
 	// Next run.
 	$next_run = wp_next_scheduled( 'easc_scheduled_cleanup' );
 	if ( $next_run ) {
-		$next_local = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $next_run ), get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
+		$next_local = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next_run );
 		/* translators: %s: Date and time of next cleanup */
 		$html .= '<p style="margin:0 0 15px;font-size:14px;">' . esc_html( sprintf( __( 'Next scheduled cleanup: %s', 'easy-actions-scheduler-cleaner-ayudawp' ), $next_local ) ) . '</p>';
 	}
@@ -781,7 +781,7 @@ function easc_build_missed_alert_html( $reason, $expected = null ) {
 		$html .= '<p style="margin:0 0 10px;font-size:14px;"><strong>' . esc_html__( 'The scheduled cleanup event is missing from WP-Cron.', 'easy-actions-scheduler-cleaner-ayudawp' ) . '</strong></p>';
 		$html .= '<p style="margin:0;font-size:14px;">' . esc_html__( 'This usually means WP-Cron is not running properly. Please check your server configuration or re-save the schedule settings.', 'easy-actions-scheduler-cleaner-ayudawp' ) . '</p>';
 	} else {
-		$expected_local = $expected ? get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $expected ), get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ) : '';
+		$expected_local = $expected ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $expected ) : '';
 		$html          .= '<p style="margin:0 0 10px;font-size:14px;"><strong>' . esc_html(
 			sprintf(
 				/* translators: %s: Expected date and time */

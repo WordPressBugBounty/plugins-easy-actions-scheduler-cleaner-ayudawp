@@ -46,6 +46,13 @@ function easc_get_table_sizes() {
 		'total_size'   => 0,
 	);
 
+	// information_schema keeps old figures, up to 24 hours on MySQL 8, so have
+	// them recalculated first. A database engine that rejects ANALYZE TABLE just
+	// keeps the old ones, and must not print an error.
+	$suppressed = $wpdb->suppress_errors();
+	$wpdb->query( "ANALYZE TABLE {$wpdb->prefix}actionscheduler_actions, {$wpdb->prefix}actionscheduler_logs, {$wpdb->prefix}actionscheduler_groups" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Table maintenance with literal names; the sizes read below are cached.
+	$wpdb->suppress_errors( $suppressed );
+
 	foreach ( $tables as $key => $table_name ) {
 		// Direct query to information_schema is necessary.
 		$size = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -144,7 +151,7 @@ function easc_estimate_cleanup_savings() {
 		}
 	}
 
-	$cleanable_statuses = array( 'complete', 'failed', 'canceled', 'past-due' );
+	$cleanable_statuses = array( 'complete', 'failed', 'canceled' );
 	$estimated          = array();
 	$total              = 0;
 

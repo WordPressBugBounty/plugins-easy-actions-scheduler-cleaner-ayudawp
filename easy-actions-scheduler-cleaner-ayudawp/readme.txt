@@ -2,9 +2,9 @@
 Contributors: fernandot, ayudawp
 Tags: actions scheduler, database, cleanup, performance, woocommerce
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPL v2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,7 +23,7 @@ Run a one-time cleanup that removes all unnecessary records at once:
 * **Delete completed actions** - Actions that have already been executed successfully
 * **Delete failed actions** - Actions that encountered errors during execution
 * **Delete canceled actions** - Actions that were manually canceled
-* **Delete past-due actions** - Actions that missed their scheduled execution time
+* **Delete past-due actions** - Pending actions more than 7 days late. Once deleted they will never run
 * **Delete old pending actions** - Pending actions older than 30 days
 * **Delete action logs** - Historical log records that accumulate over time
 
@@ -32,7 +32,7 @@ Run a one-time cleanup that removes all unnecessary records at once:
 Configure automatic cleanup to run on a schedule with smart thresholds:
 
 * **Flexible frequency** - Daily, weekly, biweekly, or monthly
-* **Per-type configuration** - Enable/disable cleanup for each action type independently
+* **Per-type configuration** - Enable/disable cleanup for each action type independently. Past-due actions come disabled
 * **Threshold system** - Only clean when records exceed your configured minimum (e.g., clean completed actions only when there are more than 100)
 * **Configurable pending age** - Set custom age for old pending actions (7 to 365 days)
 * **Last run reporting** - See results from the last scheduled cleanup
@@ -105,11 +105,13 @@ Action Scheduler 4.0 (bundled with WooCommerce 11.0) now removes failed actions 
 
 = Is this safe to use? =
 
-Yes, but like any database operation, you should always backup your database first. The plugin only removes historical records that are no longer needed.
+Yes, but like any database operation, you should always backup your database first. The plugin removes historical records and pending actions that are long overdue.
 
 = Will this break my WooCommerce store? =
 
-No. The plugin only removes completed, failed, canceled, past-due, and old pending actions, plus action logs. It preserves all active and recent pending actions that WooCommerce still needs.
+It removes completed, failed and canceled actions, action logs, and pending actions more than 7 days late. Pending actions that are on time, or less than 7 days late, are never touched.
+
+A late pending action is a job that has not run yet (a renewal, an email) and never will once deleted. If you have many, find out why your queue is stopped before running a cleanup.
 
 = How does scheduled cleanup work? =
 
@@ -164,6 +166,16 @@ No. The plugin and Action Scheduler's built-in cleanup are independent and safe 
 
 == Changelog ==
 
+= 1.3.2 =
+Past-due actions were never deleted until now. Manual cleanup now removes pending actions over 7 days late, which then never run. Scheduled cleanup comes with that type unticked. Space and date figures fixed, and no more table counts on every admin screen.
+
+* Improved: The large site check no longer counts the Action Scheduler tables on every admin screen. The total is stored and counted again every 12 hours at most, or after a cleanup, so the figure in the notice can be up to 12 hours old
+* Fix: The large site notice no longer has a close (X) button, which hid it on that screen only and let it come back on the next one. Its Dismiss link is the way to close it, and it remembers your choice
+* Fix: Past-due actions were never deleted, although the plugin said they were. The manual cleanup now deletes pending actions more than 7 days late, which then never run
+* Fix: Past-due actions are now unticked in the scheduled cleanup, also on sites that had them ticked. To include them, tick the box and save the schedule settings
+* Fix: After a cleanup the estimated database space could keep the old figure for up to 24 hours, and the space freed came out as zero
+* Fix: The dates of the next scheduled cleanup and report no longer show month names in English on sites in other languages
+
 = 1.3.1 =
 * Tested up to WordPress 7.1
 * Tested up to WooCommerce 11.0
@@ -181,8 +193,8 @@ For older changelog entries, please check the [changelog.txt](https://plugins.sv
 
 == Upgrade Notice ==
 
-= 1.3.1 =
-Compatibility release for WordPress 7.1 and WooCommerce 11.0. Note that the plugin now requires WordPress 6.0 or higher.
+= 1.3.2 =
+Past-due actions were never deleted until now. Manual cleanup now removes pending actions over 7 days late, which then never run. Scheduled cleanup comes with that type unticked. Space and date figures fixed, and no more table counts on every admin screen.
 
 == Privacy Policy ==
 

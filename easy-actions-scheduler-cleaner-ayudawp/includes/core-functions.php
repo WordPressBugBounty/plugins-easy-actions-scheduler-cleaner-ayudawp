@@ -28,7 +28,55 @@ function easc_on_activation() {
 	}
 
 	// Schedule redirect to plugin page.
-	add_option( 'easy_actions_scheduler_cleaner_ayudawp_redirect', true );
+	easc_add_request_options();
+	update_option( 'easy_actions_scheduler_cleaner_ayudawp_redirect', 1, true );
+}
+
+/**
+ * Create, once, the options that are read on admin screens.
+ *
+ * Reading an option that does not exist costs a query on every request of a site
+ * without a persistent object cache, so these two always exist and are
+ * autoloaded: the redirect flag stays at 0 instead of being deleted, and the
+ * schedule settings start as an empty array, which reads as the defaults.
+ *
+ * @since 1.3.2
+ */
+function easc_add_request_options() {
+	easc_add_option_if_missing( 'easy_actions_scheduler_cleaner_ayudawp_redirect', 0 );
+	easc_add_option_if_missing( 'easc_schedule_settings', array() );
+}
+
+/**
+ * Add an autoloaded option without ever overwriting an existing one.
+ *
+ * add_option() is not enough: after a failed get_option() in the same request it
+ * skips its own check and updates the row that another request may have created.
+ *
+ * @since 1.3.2
+ * @param string $option Option name.
+ * @param mixed  $value  Initial value.
+ */
+function easc_add_option_if_missing( $option, $value ) {
+	global $wpdb;
+
+	if ( array_key_exists( $option, wp_load_alloptions() ) ) {
+		return;
+	}
+
+	$inserted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- An insert that must not overwrite an existing row; the option caches are dropped below.
+		$wpdb->prepare(
+			"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'yes')",
+			$option,
+			maybe_serialize( $value )
+		)
+	);
+
+	if ( $inserted ) {
+		wp_cache_delete( $option, 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+	}
 }
 
 /**
@@ -166,16 +214,75 @@ function easc_get_logs_count() {
  *
  * Default threshold of 500 000 records (actions + logs) is the point where
  * synchronous manual cleanup starts to be uncomfortable on shared hosting.
- * Filterable via `easc_large_site_threshold`. Relies on
- * `easc_get_total_record_count()` from notification-functions.php (loaded
- * after this file but resolved at call time, not parse time).
+ * Filterable via `easc_large_site_threshold`. It compares the stored total of
+ * easc_get_cached_record_total(), not a live count.
  *
  * @since 1.3.0
  * @return bool
  */
 function easc_is_large_site() {
 	$threshold = (int) apply_filters( 'easc_large_site_threshold', 500000 );
-	return easc_get_total_record_count() >= $threshold;
+	return easc_get_cached_record_total() >= $threshold;
+}
+
+/**
+ * Total records (actions + logs), counted at most once every 12 hours.
+ *
+ * For what runs on every admin screen: counting both tables there costs four
+ * queries and, on a large site, a good part of a second. The result is kept in
+ * an autoloaded option, so reading it costs no query. Emails and the plugin page
+ * keep using live counts. Relies on `easc_get_total_record_count()` from
+ * notification-functions.php (loaded after this file but resolved at call time).
+ *
+ * @since 1.3.2
+ * @return int
+ */
+function easc_get_cached_record_total() {
+	$cached = get_option( 'easc_record_total' );
+
+	if ( is_array( $cached ) && isset( $cached['total'], $cached['checked'] ) ) {
+		$age = time() - (int) $cached['checked'];
+		if ( $age >= 0 && $age < 12 * HOUR_IN_SECONDS ) {
+			return (int) $cached['total'];
+		}
+	}
+
+	$total = easc_table_exists() ? easc_get_total_record_count() : 0;
+
+	update_option(
+		'easc_record_total',
+		array(
+			'total'   => $total,
+			'checked' => time(),
+		),
+		true
+	);
+
+	return $total;
+}
+
+/**
+ * Forget the stored record total, so that the next read counts again.
+ *
+ * The option is emptied rather than deleted: a missing option costs a query.
+ *
+ * @since 1.3.2
+ */
+function easc_invalidate_record_total() {
+	update_option( 'easc_record_total', array(), true );
+}
+
+/**
+ * Days after which a pending action counts as past-due
+ *
+ * Action Scheduler has no "past-due" status: these are pending actions that
+ * have not run yet, and once deleted they never will. Hence the margin.
+ *
+ * @since 1.3.2
+ * @return int
+ */
+function easc_get_past_due_days() {
+	return 7;
 }
 
 /**
@@ -236,8 +343,9 @@ function easc_get_default_schedule_settings() {
 				'threshold' => 50,
 			),
 			'past-due'    => array(
-				'enabled'   => true,
+				'enabled'   => false,
 				'threshold' => 50,
+				'days'      => easc_get_past_due_days(),
 			),
 			'pending_old' => array(
 				'enabled'   => true,
@@ -260,7 +368,13 @@ function easc_get_default_schedule_settings() {
  */
 function easc_get_schedule_settings() {
 	$defaults = easc_get_default_schedule_settings();
-	$settings = get_option( 'easc_schedule_settings', array() );
+	$settings = wp_parse_args( get_option( 'easc_schedule_settings', array() ), $defaults );
 
-	return wp_parse_args( $settings, $defaults );
+	// Until 1.3.2 the past-due type came ticked and deleted nothing, so that tick
+	// was never a choice to delete. It counts only if saved since, with the days.
+	if ( isset( $settings['types']['past-due'] ) && empty( $settings['types']['past-due']['days'] ) ) {
+		$settings['types']['past-due']['enabled'] = false;
+	}
+
+	return $settings;
 }

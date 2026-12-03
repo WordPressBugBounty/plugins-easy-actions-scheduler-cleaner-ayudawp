@@ -157,7 +157,8 @@ function easc_unschedule_cron_event() {
  * @return array
  */
 function easc_get_cleanup_phases() {
-	return array( 'complete', 'failed', 'canceled', 'past-due', 'pending_old', 'logs' );
+	// Old pending actions go before past-due ones, which include them.
+	return array( 'complete', 'failed', 'canceled', 'pending_old', 'past-due', 'logs' );
 }
 
 /**
@@ -192,8 +193,13 @@ function easc_run_cleanup_phase_batch( $phase, $batch_size, $types ) {
 		case 'complete':
 		case 'failed':
 		case 'canceled':
-		case 'past-due':
 			return easc_delete_actions_by_status_batch( $phase, $batch_size );
+		case 'past-due':
+			// Settings captured by a run started before 1.3.2 carry no days.
+			if ( empty( $types['past-due']['days'] ) ) {
+				return 0;
+			}
+			return easc_delete_old_pending_actions_batch( $batch_size, easc_get_past_due_days() );
 		case 'pending_old':
 			$days = isset( $types['pending_old']['days'] ) ? (int) $types['pending_old']['days'] : 30;
 			return easc_delete_old_pending_actions_batch( $batch_size, $days );
@@ -216,8 +222,9 @@ function easc_get_cleanup_phase_count( $phase, $types ) {
 		case 'complete':
 		case 'failed':
 		case 'canceled':
-		case 'past-due':
 			return easc_get_count_by_status( $phase );
+		case 'past-due':
+			return easc_get_old_pending_count( easc_get_past_due_days() );
 		case 'pending_old':
 			$days = isset( $types['pending_old']['days'] ) ? (int) $types['pending_old']['days'] : 30;
 			return easc_get_old_pending_count( $days );
@@ -256,6 +263,7 @@ function easc_run_scheduled_cleanup() {
 	// Invalidate caches before counting.
 	wp_cache_delete( 'easc_status_counts', 'easy_actions_scheduler_cleaner_ayudawp' );
 	wp_cache_delete( 'easc_logs_count', 'easy_actions_scheduler_cleaner_ayudawp' );
+	easc_invalidate_space_cache();
 
 	$state = array(
 		'started_at'      => time(),
@@ -482,7 +490,12 @@ function easc_save_schedule_settings( $new_settings ) {
 				: $type_defaults['threshold'],
 		);
 
-		// Days setting only for pending_old.
+		// Fixed, and stored to tell a past-due tick saved now from an old one.
+		if ( 'past-due' === $type_key ) {
+			$sanitized['types'][ $type_key ]['days'] = easc_get_past_due_days();
+		}
+
+		// Editable days setting only for pending_old.
 		if ( 'pending_old' === $type_key ) {
 			$sanitized['types'][ $type_key ]['days'] = isset( $new_settings['types'][ $type_key ]['days'] )
 				? max( 7, absint( $new_settings['types'][ $type_key ]['days'] ) )

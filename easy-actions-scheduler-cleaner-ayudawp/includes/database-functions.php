@@ -24,6 +24,7 @@ function easc_execute_cleanup() {
 	}
 
 	// Capture sizes before cleanup.
+	easc_invalidate_space_cache();
 	$sizes_before = easc_get_table_sizes();
 
 	$batch_size = 10000;
@@ -37,11 +38,12 @@ function easc_execute_cleanup() {
 	// 3. Delete canceled actions.
 	$deleted_canceled = easc_delete_actions_by_status( 'canceled', $batch_size );
 
-	// 4. Delete past-due actions.
-	$deleted_past_due = easc_delete_actions_by_status( 'past-due', $batch_size );
-
-	// 5. Delete old pending actions (30+ days).
+	// 4. Delete old pending actions (30+ days).
 	$deleted_old_pending = easc_delete_old_pending_actions( $batch_size );
+
+	// 5. Delete past-due actions: pending ones late by more than the margin. Runs
+	// after the old pending ones, so that each figure counts its own records.
+	$deleted_past_due = easc_delete_old_pending_actions( $batch_size, easc_get_past_due_days() );
 
 	// 6. Delete all action logs.
 	$deleted_logs = easc_delete_all_logs( $batch_size );
@@ -50,7 +52,6 @@ function easc_execute_cleanup() {
 	easc_clean_orphaned_data();
 
 	// Calculate space freed.
-	easc_invalidate_space_cache();
 	$sizes_after = easc_get_table_sizes();
 	$space_freed = round( $sizes_before['total_size'] - $sizes_after['total_size'], 2 );
 	if ( $space_freed < 0 ) {
@@ -238,4 +239,5 @@ function easc_clean_orphaned_data() {
 	wp_cache_delete( 'easc_logs_count', 'easy_actions_scheduler_cleaner_ayudawp' );
 	wp_cache_delete( 'easc_table_exists_' . md5( $GLOBALS['wpdb']->prefix ), 'easy_actions_scheduler_cleaner_ayudawp' );
 	easc_invalidate_space_cache();
+	easc_invalidate_record_total();
 }

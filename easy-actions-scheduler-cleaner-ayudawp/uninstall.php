@@ -16,6 +16,7 @@ delete_option( 'easy_actions_scheduler_cleaner_ayudawp_redirect' );
 delete_option( 'easc_schedule_settings' );
 delete_option( 'easc_notification_settings' );
 delete_option( 'easc_last_report_sent' );
+delete_option( 'easc_record_total' );
 
 // Clean up transients.
 delete_transient( 'easy_actions_scheduler_cleaner_ayudawp_status' );

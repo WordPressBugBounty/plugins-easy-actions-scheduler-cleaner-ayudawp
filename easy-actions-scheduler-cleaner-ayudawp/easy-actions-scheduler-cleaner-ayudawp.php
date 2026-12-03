@@ -3,14 +3,13 @@
  * Plugin Name: Easy Actions Scheduler Cleaner
  * Plugin URI: https://servicios.ayudawp.com
  * Description: Clean up your Action Scheduler database by removing completed, failed, canceled, past-due actions, old pending actions, and action logs. Manual and scheduled cleanup modes with email notifications.
- * Version: 1.3.1
+ * Version: 1.3.2
  * Author: Fernando Tellado
  * Author URI: https://ayudawp.com
  * Requires at least: 6.0
- * Tested up to: 7.1
  * Requires PHP: 7.4
  * WC requires at least: 3.0
- * WC tested up to: 11.0
+ * WC tested up to: 11.3
  *
  * WC HPOS Compatible: yes
  * WC Blocks Compatible: yes
@@ -27,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define constants.
-define( 'EASC_PLUGIN_VERSION', '1.3.1' );
+define( 'EASC_PLUGIN_VERSION', '1.3.2' );
 define( 'EASC_PLUGIN_FILE', __FILE__ );
 define( 'EASC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EASC_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

@@ -3,6 +3,14 @@ Easy Actions Scheduler Cleaner — Full changelog
 For each release, see the entries below. The latest version is always at the top.
 The current release notes also live in readme.txt under "== Changelog ==".
 
+= 1.3.2 =
+* Improved: The large site check no longer counts the Action Scheduler tables on every admin screen. The total is stored and counted again every 12 hours at most, or after a cleanup, so the figure in the notice can be up to 12 hours old
+* Fix: The large site notice no longer has a close (X) button, which hid it on that screen only and let it come back on the next one. Its Dismiss link is the way to close it, and it remembers your choice
+* Fix: Past-due actions were never deleted, although the plugin said they were. The manual cleanup now deletes pending actions more than 7 days late, which then never run
+* Fix: Past-due actions are now unticked in the scheduled cleanup, also on sites that had them ticked. To include them, tick the box and save the schedule settings
+* Fix: After a cleanup the estimated database space could keep the old figure for up to 24 hours, and the space freed came out as zero
+* Fix: The dates of the next scheduled cleanup and report no longer show month names in English on sites in other languages
+
 = 1.3.1 =
 * Tested up to WordPress 7.1
 * Tested up to WooCommerce 11.0

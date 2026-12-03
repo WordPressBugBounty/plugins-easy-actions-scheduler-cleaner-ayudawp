@@ -80,6 +80,14 @@ class Easc_Promo_Banner {
 				/* translators: SiteGround affiliate URL. Change this URL in translations to use a localized landing page. */
 				'url'         => __( 'https://stgrnd.co/telladowpbox', 'easy-actions-scheduler-cleaner-ayudawp' ),
 			),
+			'plugins'     => array(
+				'icon'        => 'dashicons-admin-plugins',
+				'title'       => __( 'Premium WordPress plugins', 'easy-actions-scheduler-cleaner-ayudawp' ),
+				'description' => __( 'Focused plugins for WordPress and WooCommerce, each solving one problem well. No bloated suites, no upsell nags, no telemetry.', 'easy-actions-scheduler-cleaner-ayudawp' ),
+				'button'      => __( 'Browse plugins', 'easy-actions-scheduler-cleaner-ayudawp' ),
+				/* translators: Plugin store URL. Change this URL in translations to use a localized landing page. */
+				'url'         => __( 'https://plugins.ayudawp.com/en/', 'easy-actions-scheduler-cleaner-ayudawp' ),
+			),
 		);
 	}
 

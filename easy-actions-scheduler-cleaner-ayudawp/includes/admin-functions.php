@@ -30,8 +30,11 @@ function easc_init_admin() {
  * Show an admin notice when the site has accumulated a large number of
  * Action Scheduler records but the scheduled cleanup is not active.
  *
- * Dismissible per-user. The dismissal is reset automatically the next time
- * the threshold is exceeded after the user has cleaned things up.
+ * Closed per user with its "Dismiss" link, which is the only way to close it.
+ * It carries no "is-dismissible" class on purpose: the X that WordPress adds
+ * with it hides the notice on that screen only and saves nothing. Every
+ * dismissal is reset when the schedule settings are saved with the scheduled
+ * cleanup enabled.
  *
  * @since 1.3.0
  */
@@ -51,15 +54,12 @@ function easc_maybe_show_large_site_notice() {
 		return;
 	}
 
-	if ( ! easc_table_exists() ) {
-		return;
-	}
-
+	// Both read the stored total: this runs on every admin screen.
 	if ( ! easc_is_large_site() ) {
 		return;
 	}
 
-	$total      = easc_get_total_record_count();
+	$total      = easc_get_cached_record_total();
 	$plugin_url = admin_url( 'tools.php?page=easy-actions-scheduler-cleaner-ayudawp&tab=schedule' );
 	$dismiss    = wp_nonce_url(
 		add_query_arg( 'easc_dismiss_large_site', '1' ),
@@ -67,7 +67,7 @@ function easc_maybe_show_large_site_notice() {
 	);
 
 	?>
-	<div class="notice notice-warning is-dismissible">
+	<div class="notice notice-warning">
 		<p>
 			<strong><?php esc_html_e( 'Easy Actions Scheduler Cleaner:', 'easy-actions-scheduler-cleaner-ayudawp' ); ?></strong>
 			<?php
@@ -117,9 +117,9 @@ function easc_handle_dismiss_large_site_notice() {
 /**
  * Reset the per-user dismissal of the large-site notice for everyone.
  *
- * Called when scheduled cleanup is enabled or when records drop back below
- * the threshold, so the notice can fire again in the future if the situation
- * recurs.
+ * Called from easc_save_schedule_settings() when the settings are saved with
+ * the scheduled cleanup enabled. The notice does not show while it is enabled;
+ * if it is disabled later, the notice can show again to every user.
  *
  * @since 1.3.0
  */
@@ -148,9 +148,15 @@ function easc_add_admin_menu() {
 		'easc_admin_page'
 	);
 
-	// Handle redirect after activation.
-	if ( get_option( 'easy_actions_scheduler_cleaner_ayudawp_redirect', false ) ) {
-		delete_option( 'easy_actions_scheduler_cleaner_ayudawp_redirect' );
+	// Handle redirect after activation. The flag always exists once created (see
+	// easc_add_request_options()); a missing one means an install updated from an
+	// older version, or a site of a network where activation did not run.
+	$redirect = get_option( 'easy_actions_scheduler_cleaner_ayudawp_redirect', null );
+
+	if ( null === $redirect ) {
+		easc_add_request_options();
+	} elseif ( $redirect ) {
+		update_option( 'easy_actions_scheduler_cleaner_ayudawp_redirect', 0 );
 		if ( ! isset( $_GET['activate-multi'] ) &&
 			( ! isset( $_GET['_wpnonce'] ) || wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'activate-plugin_' . EASC_PLUGIN_BASENAME ) ) ) {
 			wp_safe_redirect( admin_url( 'tools.php?page=easy-actions-scheduler-cleaner-ayudawp' ) );
@@ -411,7 +417,8 @@ function easc_get_schedule_type_labels() {
 		),
 		'past-due'    => array(
 			'label' => __( 'Past-due actions', 'easy-actions-scheduler-cleaner-ayudawp' ),
-			'desc'  => __( 'Actions that missed their execution time', 'easy-actions-scheduler-cleaner-ayudawp' ),
+			/* translators: %d: Number of days */
+			'desc'  => sprintf( __( 'Pending actions more than %d days late. Once deleted they will never run', 'easy-actions-scheduler-cleaner-ayudawp' ), easc_get_past_due_days() ),
 		),
 		'pending_old' => array(
 			'label' => __( 'Old pending actions', 'easy-actions-scheduler-cleaner-ayudawp' ),
@@ -519,7 +526,12 @@ function easc_render_warning_page() {
 			<li><?php esc_html_e( 'Completed actions — already executed, only taking up space', 'easy-actions-scheduler-cleaner-ayudawp' ); ?></li>
 			<li><?php esc_html_e( 'Failed actions — actions that encountered errors during execution', 'easy-actions-scheduler-cleaner-ayudawp' ); ?></li>
 			<li><?php esc_html_e( 'Canceled actions — actions that were manually canceled', 'easy-actions-scheduler-cleaner-ayudawp' ); ?></li>
-			<li><?php esc_html_e( 'Past-due actions — actions that missed their scheduled execution time', 'easy-actions-scheduler-cleaner-ayudawp' ); ?></li>
+			<li>
+				<?php
+				/* translators: %d: Number of days */
+				echo esc_html( sprintf( __( 'Past-due actions — pending more than %d days after their scheduled time. Once deleted they will never run', 'easy-actions-scheduler-cleaner-ayudawp' ), easc_get_past_due_days() ) );
+				?>
+			</li>
 			<li><?php esc_html_e( 'Old pending actions — pending for more than 30 days', 'easy-actions-scheduler-cleaner-ayudawp' ); ?></li>
 			<li><?php esc_html_e( 'Action logs — historical log records that accumulate over time', 'easy-actions-scheduler-cleaner-ayudawp' ); ?></li>
 		</ul>
@@ -744,7 +756,7 @@ function easc_render_schedule_page() {
 				// Show next run info if enabled.
 				$next_run = wp_next_scheduled( 'easc_scheduled_cleanup' );
 				if ( $next_run && $settings['enabled'] ) {
-					$next_run_local = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $next_run ), get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
+					$next_run_local = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next_run );
 					echo '<p class="easc-next-run">';
 					/* translators: %s: Date and time of next scheduled run */
 					echo esc_html( sprintf( __( 'Next scheduled run: %s', 'easy-actions-scheduler-cleaner-ayudawp' ), $next_run_local ) );
@@ -792,6 +804,8 @@ function easc_render_schedule_page() {
 							if ( 'pending_old' === $type_key ) {
 								$days          = isset( $type_settings['days'] ) ? (int) $type_settings['days'] : 30;
 								$current_count = easc_get_old_pending_count( $days );
+							} elseif ( 'past-due' === $type_key ) {
+								$current_count = easc_get_old_pending_count( easc_get_past_due_days() );
 							} elseif ( 'logs' === $type_key ) {
 								$current_count = easc_get_logs_count();
 							} else {
@@ -896,7 +910,7 @@ function easc_render_notifications_page() {
 					<?php
 					$next_report = wp_next_scheduled( 'easc_send_report_email' );
 					if ( $next_report && $settings['report_enabled'] ) {
-						$next_report_local = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $next_report ), get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
+						$next_report_local = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next_report );
 						echo '<p class="easc-next-run">';
 						/* translators: %s: Date and time of next report */
 						echo esc_html( sprintf( __( 'Next report: %s', 'easy-actions-scheduler-cleaner-ayudawp' ), $next_report_local ) );
